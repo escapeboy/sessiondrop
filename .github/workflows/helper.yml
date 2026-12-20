@@ -15,6 +15,7 @@ on:
     paths:
       - "helper/**"
       - ".github/workflows/helper.yml"
+  workflow_dispatch:
   pull_request:
     paths:
       - "helper/**"

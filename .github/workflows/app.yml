@@ -11,6 +11,7 @@ on:
     paths:
       - "mac/**"
       - ".github/workflows/app.yml"
+  workflow_dispatch:
   pull_request:
     paths:
       - "mac/**"

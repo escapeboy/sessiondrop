@@ -21,6 +21,7 @@ on:
       - "scripts/ci/**"
       - "scripts/guardcheck.go"
       - ".github/workflows/bundle.yml"
+  workflow_dispatch:
   pull_request:
     paths:
       - "mac/**"
