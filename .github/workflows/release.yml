@@ -149,7 +149,7 @@ jobs:
         with:
           persist-credentials: false # built code must not see a write token in .git/config
       # On the runner: install into a temp folder, never /Applications, and stop what we start.
-      - name: Install v0.1.1 with settings, update to this release, settings kept (temp folder)
+      - name: Install the previous release with settings, update to this one, settings kept (temp folder)
         env:
           GH_TOKEN: ${{ github.token }}
           SESSIONDROP_NO_OPEN: "1"
@@ -158,7 +158,10 @@ jobs:
           chmod +x scripts/ci/update-keeps-settings.sh
           apps=$(mktemp -d "${RUNNER_TEMP:-/tmp}/sessiondrop-apps.XXXXXX")
           echo "APPS=$apps" >> "$GITHUB_ENV"
-          SESSIONDROP_REPO="$GITHUB_REPOSITORY" SESSIONDROP_APP_DIR="$apps" scripts/ci/update-keeps-settings.sh v0.1.1 "$VERSION"
+          # the newest published release before this one; none for the first release (fresh install)
+          prev=$(gh release list -R "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --json tagName -q '.[].tagName' \
+            | grep -vx "$VERSION" | head -n 1 || true)
+          SESSIONDROP_REPO="$GITHUB_REPOSITORY" SESSIONDROP_APP_DIR="$apps" scripts/ci/update-keeps-settings.sh "${prev:-none}" "$VERSION"
       - name: Check the updated app
         run: |
           set -euo pipefail

@@ -33,11 +33,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# a new repository has no releases yet: nothing to update from
-if ! gh release view "$old" -R "${SESSIONDROP_REPO:-escapeboy/sessiondrop}" >/dev/null 2>&1; then
-  echo "::notice::no release $old in ${SESSIONDROP_REPO:-escapeboy/sessiondrop}; the update check is skipped"
-  exit 0
-fi
 # install-mac.sh quits every running SessionDropApp: on the shared Mac only run when none is running
 if pgrep -x SessionDropApp >/dev/null; then
   echo "a SessionDropApp is already running on this Mac; not touching it" >&2
@@ -45,6 +40,13 @@ if pgrep -x SessionDropApp >/dev/null; then
 fi
 # the installer runs with the throwaway home too, so a change it made to the settings would show below
 inst() { HOME="$home" CFFIXED_USER_HOME="$home" scripts/install-mac.sh "$@"; } # gh uses GH_TOKEN
+
+# the first release has nothing to update from: install it fresh, so the checks after this still run
+if ! gh release view "$old" -R "${SESSIONDROP_REPO:-escapeboy/sessiondrop}" >/dev/null 2>&1; then
+  echo "::notice::no release $old in ${SESSIONDROP_REPO:-escapeboy/sessiondrop}; fresh install of ${new:-the local build}, no update check"
+  if [ -n "$new" ]; then inst "$new"; else inst; fi
+  exit 0
+fi
 
 echo "== install $old"
 SESSIONDROP_FROM_DIR= inst "$old"
