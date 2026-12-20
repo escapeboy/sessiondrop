@@ -1,6 +1,6 @@
 cask "sessiondrop" do
-  version "0.2.0"
-  sha256 "969ef0c6130651148f6d702915ba2149a1efaff9558eb09346c4cfba2132d5da"
+  version "0.2.1"
+  sha256 "74590a666c658904bd82a5a55808dbab12b97318b45077e6b92ff62fed9dd12b"
 
   url "https://github.com/escapeboy/sessiondrop/releases/download/v#{version}/SessionDrop-#{version}.dmg"
   name "SessionDrop"
