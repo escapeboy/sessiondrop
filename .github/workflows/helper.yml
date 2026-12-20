@@ -40,7 +40,8 @@ jobs:
       - run: go test ./...
       - name: session folder owned by another account (needs root)
         if: ${{ true }}
-        run: sudo -E env "PATH=$PATH" go test -count=1 -run 'TestCheckSessionDirForeignOwner' -v ./internal/store/ | tee /dev/stderr | grep -q -- '--- PASS: TestCheckSessionDirForeignOwner'
+        run: |
+          sudo -E env "PATH=$PATH" go test -count=1 -run 'TestCheckSessionDirForeignOwner' -v ./internal/store/ | tee /dev/stderr | grep -q -- '--- PASS: TestCheckSessionDirForeignOwner'
 
   test-macos:
     name: test (macOS arm64)
