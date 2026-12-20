@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `sessiondrop doctor` warns only about old Podai outbox items that were never received, the ones `sessiondrop setup` moves. Received items no longer count as leftovers.
+
 ## 0.2.1
 
 - **Fix: machines could not connect** ("unix_listener: path ... too long for Unix domain socket").

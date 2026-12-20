@@ -227,10 +227,8 @@ func checkLegacy(flagVal string) Check {
 			found = append(found, "old helper "+bin)
 		}
 	}
-	if home, err := setup.LegacyHome(); err == nil {
-		if ents, err := ReadDir(filepath.Join(home, "outbox")); err == nil && len(ents) > 0 {
-			found = append(found, fmt.Sprintf("%d entries in %s", len(ents), filepath.Join(home, "outbox")))
-		}
+	if box, ids, err := setup.PendingLegacyOutbox(); err == nil && len(ids) > 0 {
+		found = append(found, fmt.Sprintf("%d unreceived item(s) in %s", len(ids), box))
 	}
 	if len(found) == 0 {
 		return ck(name, OK, "no leftovers of the old Podai install") // oss:keep

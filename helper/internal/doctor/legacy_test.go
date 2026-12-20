@@ -40,15 +40,30 @@ func TestLegacyBinaryWarns(t *testing.T) {
 	expect(t, e, "legacy-podai", Warn, bin) // oss:keep
 }
 
-func TestLegacyOutboxWarnsOnlyWhenNonEmpty(t *testing.T) {
+// Only items setup would move count: received ("acked") ones stay behind and are not a leftover to act on.
+func TestLegacyOutboxWarnsOnlyAboutUnreceivedItems(t *testing.T) {
 	e := healthy(t)
 	box := filepath.Join(e.home, ".podai", "outbox") // oss:keep
+	item := func(id string, acked bool) {
+		d := filepath.Join(box, id)
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d, "meta.json"), []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if acked {
+			if err := os.WriteFile(filepath.Join(d, "acked"), []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	if err := os.MkdirAll(box, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	expect(t, e, "legacy-podai", OK, "no leftovers") // oss:keep
-	if err := os.MkdirAll(filepath.Join(box, "20261201-100000-aaaaaaaa"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	expect(t, e, "legacy-podai", Warn, "1 entries in "+box) // oss:keep
+	item("20261201-100000-aaaaaaaa", true)
+	expect(t, e, "legacy-podai", OK, "no leftovers") // oss:keep
+	item("20261201-100001-bbbbbbbb", false)
+	expect(t, e, "legacy-podai", Warn, "1 unreceived item(s) in "+box) // oss:keep
 }

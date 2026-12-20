@@ -67,30 +67,24 @@ func LegacyBinary() (string, error) {
 	return filepath.Join(h, ".local", "bin", legacyBinName), nil
 }
 
-// migrateOutbox moves the pending (not yet acknowledged) outbox items of the old install into the
-// new outbox. An item whose id already exists there is skipped. Nothing is ever deleted.
-func migrateOutbox() []MigrationStep {
+// PendingLegacyOutbox lists the ids of the old outbox items that were never received: a directory
+// with a meta.json and no "acked" marker. These are the items `setup` moves; doctor warns only about them.
+func PendingLegacyOutbox() (box string, ids []string, err error) {
 	oldHome, err := LegacyHome()
 	if err != nil {
-		return nil
+		return "", nil, err
 	}
-	newHome, err := SessionDropHome()
+	box = filepath.Join(oldHome, "outbox")
+	ents, err := os.ReadDir(box)
 	if err != nil {
-		return nil
+		return box, nil, err
 	}
-	oldBox, newBox := filepath.Join(oldHome, "outbox"), filepath.Join(newHome, "outbox")
-	ents, err := os.ReadDir(oldBox)
-	if err != nil {
-		return nil
-	}
-	var steps []MigrationStep
 	for _, e := range ents {
 		id := e.Name()
 		if !outboxIDRe.MatchString(id) {
 			continue
 		}
-		src, dst := filepath.Join(oldBox, id), filepath.Join(newBox, id)
-		step := MigrationStep{Step: "outbox", Path: src}
+		src := filepath.Join(box, id)
 		if fi, err := os.Lstat(src); err != nil || !fi.IsDir() {
 			continue // a symlink or a file is not an item
 		}
@@ -100,6 +94,27 @@ func migrateOutbox() []MigrationStep {
 		if _, err := os.Stat(filepath.Join(src, "acked")); err == nil {
 			continue // already received: not pending
 		}
+		ids = append(ids, id)
+	}
+	return box, ids, nil
+}
+
+// migrateOutbox moves the pending (not yet acknowledged) outbox items of the old install into the
+// new outbox. An item whose id already exists there is skipped. Nothing is ever deleted.
+func migrateOutbox() []MigrationStep {
+	oldBox, ids, err := PendingLegacyOutbox()
+	if err != nil {
+		return nil
+	}
+	newHome, err := SessionDropHome()
+	if err != nil {
+		return nil
+	}
+	newBox := filepath.Join(newHome, "outbox")
+	var steps []MigrationStep
+	for _, id := range ids {
+		src, dst := filepath.Join(oldBox, id), filepath.Join(newBox, id)
+		step := MigrationStep{Step: "outbox", Path: src}
 		if _, err := os.Lstat(dst); err == nil {
 			step.Action, step.Detail = "skipped", "an item with this id already exists in "+newBox
 		} else if !errors.Is(err, os.ErrNotExist) {
