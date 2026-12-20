@@ -6,6 +6,14 @@
     <description>SessionDrop for macOS</description>
     <language>en</language>
     <item>
+      <title>SessionDrop 0.2.1</title>
+      <sparkle:version>201</sparkle:version>
+      <sparkle:shortVersionString>0.2.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <pubDate>Sun, 20 Dec 2026 15:24:06 +0000</pubDate>
+      <enclosure url="https://github.com/escapeboy/sessiondrop/releases/download/v0.2.1/SessionDrop-0.2.1.dmg" sparkle:edSignature="QqxyBeT2JUN5bDWtFydY+YHfLs7fOKc4gLhRZFaxEl1LYAGJuVz6+e6TS28hbFtx7WggyEEulrTYIRzCnLddAg==" length="11103911" type="application/octet-stream" />
+    </item>
+    <item>
       <title>SessionDrop 0.2.0</title>
       <sparkle:version>200</sparkle:version>
       <sparkle:shortVersionString>0.2.0</sparkle:shortVersionString>
