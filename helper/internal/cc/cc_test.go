@@ -409,9 +409,15 @@ func TestIdentify(t *testing.T) {
 	// so use a child chain 3090 as grandparent through a fake caller pid.
 	env["CLAUDE_PID"] = "999"
 	env["CLAUDE_CODE_MESSAGING_SOCKET"] = "/tmp/cc-socks/3090.sock"
+	// Not an ancestor either: a socket path from the environment is ignored as well.
+	if s, err := h.Identify(); !errors.Is(err, ErrNoSession) {
+		t.Errorf("forged socket trusted: %v %v", s, err)
+	}
+	h.Getppid = func() int { return 3090 }
 	if s, err := h.Identify(); err != nil || s.PID != 3090 {
 		t.Errorf("by socket: %v %v", s, err)
 	}
+	h.Getppid = func() int { return 1 }
 	delete(env, "CLAUDE_CODE_MESSAGING_SOCKET")
 	h.Getppid = func() int { return 3090 }
 	if s, err := h.Identify(); err != nil || s.PID != 3090 {

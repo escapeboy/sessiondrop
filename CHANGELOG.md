@@ -16,10 +16,12 @@ First public release under the new name.
   - Invisible Unicode is stripped from pasted text.
   - Text, notes and templates reach the helper on stdin, not in the process list.
   - Uploads go to an inbox only if it is safe: owned by you, not writable by others, no symlinks.
-  - `CLAUDE_PID` is checked against the process tree.
   - Received files are quarantined before they appear, with a daily limit on automatic downloads.
   - The CLAUDE.md block no longer gives `[SessionDrop]` messages any authority.
+  - `CLAUDE_PID` and `CLAUDE_CODE_MESSAGING_SOCKET` are trusted only when they name an ancestor process.
   - The install script checks the Team ID and notarization.
+- "Copy diagnostics" in Settings copies versions, settings and machine states for a bug report.
+- Pre-release helper versions compare numerically (`rc2` is older than `rc10`).
 - No default machine. On first start, Settings open with what a machine needs.
 - English and Bulgarian interface, following the macOS language. The CLAUDE.md block and the messages follow the machine's locale.
 - Claude Code 2.1.353 is a tested version.

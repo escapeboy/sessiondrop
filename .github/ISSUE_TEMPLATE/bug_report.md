@@ -10,9 +10,9 @@ labels: bug
 
 **Steps to reproduce**
 
+**Diagnostics** (Settings → General → "Copy diagnostics", then paste; remove machine names if private)
+
 **Versions**
-- SessionDrop app (`defaults read /Applications/SessionDrop.app/Contents/Info CFBundleShortVersionString`):
-- macOS:
 - `sessiondrop version` on the agent machine:
 - `claude --version`:
 - tmux (`tmux -V`), if used:

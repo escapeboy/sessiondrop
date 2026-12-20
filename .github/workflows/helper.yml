@@ -38,6 +38,9 @@ jobs:
           cache: false # standard library only: no go.sum to key a cache on
       - run: go vet ./...
       - run: go test ./...
+      - name: session folder owned by another account (needs root)
+        if: ${{ true }}
+        run: sudo -E env "PATH=$PATH" go test -count=1 -run 'TestCheckSessionDirForeignOwner' -v ./internal/store/ | tee /dev/stderr | grep -q -- '--- PASS: TestCheckSessionDirForeignOwner'
 
   test-macos:
     name: test (macOS arm64)

@@ -122,6 +122,8 @@ sessiondrop send build/report.pdf --note "test results"
 
 The template must start with `[SessionDrop]`. Placeholders are `{files}`, `{text}` and `{note}`. A template you changed is kept across updates. "Reset to default" returns to the template in your current language.
 
+"Copy diagnostics" puts a short report on the clipboard for a bug report: the app and macOS versions, your settings and the state of each machine with its Claude Code version. It holds no session titles, folders, messages or file names.
+
 ## On the agent machine
 
 | Command | What it does |

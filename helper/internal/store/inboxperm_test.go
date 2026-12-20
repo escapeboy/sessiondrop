@@ -146,3 +146,27 @@ func TestRecvSessionDirInPrivateGroup(t *testing.T) {
 		t.Error("a userdb membership drop-in was ignored")
 	}
 }
+
+// A session folder owned by another account is refused, also with the sticky bit, unless root owns
+// it. Needs root to give a folder away; CI runs it with sudo on the GitHub-hosted runner (helper.yml).
+func TestCheckSessionDirForeignOwner(t *testing.T) {
+	if os.Getuid() != 0 {
+		t.Skip("needs root to chown")
+	}
+	d := t.TempDir()
+	if err := os.Chown(d, 65534, 65534); err != nil {
+		t.Fatal(err)
+	}
+	os.Chmod(d, 0o755)
+	if err := CheckSessionDir(d); err == nil || !strings.Contains(err.Error(), "owned by uid 65534") {
+		t.Errorf("foreign 0755 dir: %v", err)
+	}
+	os.Chmod(d, os.ModePerm|os.ModeSticky)
+	if err := CheckSessionDir(d); err == nil {
+		t.Error("foreign sticky dir accepted")
+	}
+	os.Chown(d, 0, 0)
+	if err := CheckSessionDir(d); err != nil {
+		t.Errorf("root-owned sticky dir refused: %v", err)
+	}
+}

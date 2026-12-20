@@ -15,6 +15,7 @@ public struct SettingsView: View {
     @State private var monitor: Any?
     @State private var templateText: String
     @State private var loginError: String?
+    @State private var diagnosticsCopied = false
     @ObservedObject private var updater = Updater.shared
 
     public init(model: AppModel, loginItem: LoginItemControlling, onHotkeyChange: @escaping () -> Void = {}) {
@@ -28,7 +29,7 @@ public struct SettingsView: View {
         Form {
             Section(tr("Машини", "Machines")) {
                 if settings.machines.isEmpty {
-                    Text(tr("Добави SSH псевдоним на машина, на която работи Claude Code. Нужно е: запис в ~/.ssh/config на този Mac, вход без въпрос за парола (ключ или ssh-agent) и Claude Code на машината. При първата връзка SessionDrop качва там своя helper в ~/.local/bin/sessiondrop.", "Add the SSH alias of a machine that runs Claude Code. You need an entry in ~/.ssh/config on this Mac, login without a password prompt (key or ssh-agent) and Claude Code on the machine. On the first connection SessionDrop uploads its helper to ~/.local/bin/sessiondrop."))
+                    Text(tr("Добави SSH псевдоним на машина, на която работи Claude Code. Необходими са запис в ~/.ssh/config на този Mac, вход без въпрос за парола (ключ или ssh-agent) и Claude Code на машината. При първата връзка SessionDrop качва там своя helper в ~/.local/bin/sessiondrop.", "Add the SSH alias of a machine that runs Claude Code. You need an entry in ~/.ssh/config on this Mac, login without a password prompt (key or ssh-agent) and Claude Code on the machine. On the first connection SessionDrop uploads its helper to ~/.local/bin/sessiondrop."))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -90,6 +91,10 @@ public struct SettingsView: View {
                 Toggle(tr("Автоматична проверка за обновления", "Automatically check for updates"),
                        isOn: Binding(get: { updater.automaticallyChecksForUpdates }, set: { updater.automaticallyChecksForUpdates = $0 }))
                     .disabled(!updater.isConfigured)
+                HStack {
+                    Button(tr("Копирай диагностика", "Copy diagnostics"), action: copyDiagnostics)
+                    if diagnosticsCopied { Text(tr("Копирано", "Copied")).foregroundStyle(.secondary) }
+                }
             }
             Section(tr("Съобщение", "Message")) {
                 VStack(alignment: .leading) {
@@ -188,5 +193,18 @@ public struct SettingsView: View {
         recording = false
         if let m = monitor { NSEvent.removeMonitor(m) }
         monitor = nil
+    }
+
+    private func copyDiagnostics() {
+        let info = Bundle.main.infoDictionary
+        let text = Diagnostics.report(appVersion: info?["CFBundleShortVersionString"] as? String ?? "dev",
+                                      build: info?["CFBundleVersion"] as? String ?? "-",
+                                      os: ProcessInfo.processInfo.operatingSystemVersionString,
+                                      language: UILanguage.current, dropAction: settings.dropAction,
+                                      updaterOn: updater.isConfigured && updater.automaticallyChecksForUpdates,
+                                      machines: model.list.machines)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        diagnosticsCopied = true
     }
 }

@@ -24,9 +24,10 @@ func (h *Host) Identify() (*proto.Session, error) {
 			}
 		}
 	}
+	// The same holds for the socket path: it names a session only when that session is an ancestor.
 	if sock := h.Getenv("CLAUDE_CODE_MESSAGING_SOCKET"); sock != "" {
 		for _, t := range ts {
-			if t.sessionRaw.MessagingSocketPath == sock {
+			if t.sessionRaw.MessagingSocketPath == sock && h.isAncestor(t.Session.PID) {
 				return &t.Session, nil
 			}
 		}

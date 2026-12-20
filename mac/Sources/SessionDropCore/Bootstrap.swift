@@ -235,7 +235,29 @@ public enum HelperVersionOrder {
         case (nil, nil): return 0
         case (nil, _): return 1 // a release is newer than its pre-release
         case (_, nil): return -1
-        case let (x?, y?): return x == y ? 0 : (x < y ? -1 : 1)
+        case let (x?, y?): return comparePre(x, y)
         }
+    }
+
+    /// Pre-release labels compare by runs of digits as numbers and the rest as text: `rc2` < `rc10`.
+    static func comparePre(_ a: String, _ b: String) -> Int {
+        let x = runs(a), y = runs(b)
+        for i in 0..<min(x.count, y.count) where x[i] != y[i] {
+            if let m = Int(x[i]), let n = Int(y[i]) { return m < n ? -1 : 1 }
+            return x[i] < y[i] ? -1 : 1
+        }
+        return x.count == y.count ? 0 : (x.count < y.count ? -1 : 1)
+    }
+
+    static func runs(_ s: String) -> [String] {
+        var out: [String] = []
+        for c in s {
+            if let last = out.last, let l = last.last, l.isNumber == c.isNumber {
+                out[out.count - 1].append(c)
+            } else {
+                out.append(String(c))
+            }
+        }
+        return out
     }
 }

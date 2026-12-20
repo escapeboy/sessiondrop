@@ -9,6 +9,9 @@ final class BootstrapTests: SessionDropTestCase {
         XCTAssertTrue(HelperVersionOrder.needsUpdate(remote: "v0.1.9", bundled: "v0.1.10"))
         XCTAssertFalse(HelperVersionOrder.needsUpdate(remote: "0.3.0", bundled: "0.2.0")) // newer stays
         XCTAssertTrue(HelperVersionOrder.needsUpdate(remote: "0.2.0-rc1", bundled: "0.2.0"))
+        XCTAssertTrue(HelperVersionOrder.needsUpdate(remote: "0.2.0-rc2", bundled: "0.2.0-rc10"))
+        XCTAssertFalse(HelperVersionOrder.needsUpdate(remote: "0.2.0-rc10", bundled: "0.2.0-rc2"))
+        XCTAssertTrue(HelperVersionOrder.needsUpdate(remote: "0.2.0-beta.2", bundled: "0.2.0-rc.1"))
         XCTAssertFalse(HelperVersionOrder.needsUpdate(remote: "0.2.0", bundled: "0.2.0-rc1"))
         XCTAssertTrue(HelperVersionOrder.needsUpdate(remote: "dev", bundled: "0.2.0"))
         XCTAssertTrue(HelperVersionOrder.needsUpdate(remote: "0.2.0", bundled: "dev"))
