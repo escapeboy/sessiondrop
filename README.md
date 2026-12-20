@@ -40,7 +40,9 @@ There is no server and no open port. Everything runs through your own `ssh` and 
 **Homebrew:**
 
 ```sh
-brew install --cask escapeboy/tap/sessiondrop
+brew tap escapeboy/tap
+brew trust escapeboy/tap      # recent Homebrew asks you to trust a third-party tap once
+brew install --cask sessiondrop
 ```
 
 **Script** (checks the signature, notarization and checksums, keeps your settings on update):
