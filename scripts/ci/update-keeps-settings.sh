@@ -17,8 +17,8 @@ export SESSIONDROP_NO_OPEN=1
 app="$apps/SessionDrop.app"
 # TEST-NET-1 (RFC 5737): never assigned, so ssh hangs in connect and stays visible; no real machine.
 machine="192.0.2.1"
-# short: the app's ControlMaster socket is $HOME/Library/Caches/SessionDrop/cm/cm-<40 hex>, and a Unix socket
-# path is limited to 104 bytes on macOS (a home under the runner's _work/_temp makes ssh fail at once)
+# short: the app's ControlMaster socket is $HOME/Library/Caches/SessionDrop/cm/<16 hex>; under a long home
+# (the runner's _work/_temp) the app turns multiplexing off, and this check wants the normal path
 home=$(mktemp -d /tmp/pdh.XXXXXX)
 pid=""
 created_domain=0

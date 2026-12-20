@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+- **Fix: machines could not connect** ("unix_listener: path ... too long for Unix domain socket").
+  - The ssh ControlMaster socket path under `~/Library/Caches/SessionDrop/cm` was too long for macOS with a user name of 8 letters or more.
+  - The socket name is now a 16-character hash. If the path is still too long, the app connects without connection sharing.
+
 ## 0.2.0
 
 First public release under the new name.

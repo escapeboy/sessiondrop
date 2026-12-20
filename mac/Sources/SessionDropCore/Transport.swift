@@ -20,8 +20,7 @@ public struct SSHConfig: Sendable, Equatable {
     public var sshPath: String
     /// Extra arguments placed before the host, e.g. ["-F", "/path/config"] for tests.
     public var extraOptions: [String]
-    /// Directory for ControlMaster sockets (created 0700). Keep it short: a Unix socket path is
-    /// limited to 104 bytes on macOS and 108 on Linux, and `cm-%C` adds 43.
+    /// Directory for ControlMaster sockets (created 0700). See `controlPath` for the length limit.
     public var controlDir: String
     public var controlPersist: Int
     public var connectTimeout: Int
@@ -45,13 +44,27 @@ public struct SSHConfig: Sendable, Equatable {
         #endif
     }
 
-    public var controlPath: String { controlDir + "/cm-%C" }
+    /// A Unix socket path holds at most 103 bytes on macOS (104 with the NUL), and while ssh creates
+    /// the master it binds `<ControlPath>.<16 random chars>`. `cm-%C` (43 bytes) under
+    /// ~/Library/Caches/SessionDrop/cm overflowed that for an 8-letter user name ("unix_listener: path
+    /// ... too long"), so the name is a 16-hex hash of the alias and options, and a directory that is
+    /// still too long turns multiplexing off instead of breaking every connection.
+    static let socketPathMax = 103
+    static let sshTempSuffix = 17
+
+    public var controlPath: String {
+        let key = ([host] + extraOptions).joined(separator: "\u{0}")
+        let p = controlDir + "/" + String(SHA256.hex(Data(key.utf8)).prefix(16))
+        return p.utf8.count + SSHConfig.sshTempSuffix <= SSHConfig.socketPathMax ? p : "none"
+    }
 
     /// Options shared by every ssh invocation (plan-phase-2 "Transport").
     public var commonOptions: [String] {
-        ["-o", "ControlMaster=auto", "-o", "ControlPath=\(controlPath)", "-o", "ControlPersist=\(controlPersist)",
-         "-o", "BatchMode=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3",
-         "-o", "ConnectTimeout=\(connectTimeout)"] + extraOptions
+        let cp = controlPath
+        let mux = cp == "none" ? ["-o", "ControlMaster=no", "-o", "ControlPath=none"]
+            : ["-o", "ControlMaster=auto", "-o", "ControlPath=\(cp)", "-o", "ControlPersist=\(controlPersist)"]
+        return mux + ["-o", "BatchMode=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3",
+                      "-o", "ConnectTimeout=\(connectTimeout)"] + extraOptions
     }
 
     /// Full argument list for running `commandLine` on the host.

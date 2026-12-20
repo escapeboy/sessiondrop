@@ -71,12 +71,30 @@ final class TransportTests: SessionDropTestCase {
         let args = cfg.arguments(for: "sessiondrop version")
         XCTAssertEqual(Array(args.suffix(4)), ["-T", "--", "sessiondrop-devbox", "sessiondrop version"])
         let joined = args.joined(separator: " ")
-        for o in ["ControlMaster=auto", "ControlPath=/c/cm-%C", "ControlPersist=60", "BatchMode=yes",
+        XCTAssertTrue(cfg.controlPath.hasPrefix("/c/"))
+        XCTAssertEqual(cfg.controlPath.count, 3 + 16)
+        for o in ["ControlMaster=auto", "ControlPath=\(cfg.controlPath)", "ControlPersist=60", "BatchMode=yes",
                   "ServerAliveInterval=15", "ServerAliveCountMax=3"] {
             XCTAssertTrue(joined.contains(o), o)
         }
         XCTAssertLessThan(args.firstIndex(of: "-F")!, args.firstIndex(of: "sessiondrop-devbox")!)
         XCTAssertEqual(cfg.controlArguments("check").suffix(4), ["-O", "check", "--", "sessiondrop-devbox"])
+    }
+
+    /// The v0.2.0 path for user "katsarov" was 89 bytes and ssh failed with "unix_listener: path ... too long".
+    func testControlPathFitsTheSocketLimit() {
+        let home = "/Users/katsarov/Library/Caches/SessionDrop/cm"
+        let a = SSHConfig(host: "friday", controlDir: home)
+        XCTAssertLessThanOrEqual(a.controlPath.utf8.count + 17, 103)
+        XCTAssertNotEqual(a.controlPath, SSHConfig(host: "jarvis", controlDir: home).controlPath)
+        XCTAssertNotEqual(a.controlPath, SSHConfig(host: "friday", extraOptions: ["-F", "/x"], controlDir: home).controlPath)
+
+        let long = SSHConfig(host: "friday", controlDir: "/Users/" + String(repeating: "u", count: 40) + "/Library/Caches/SessionDrop/cm")
+        XCTAssertEqual(long.controlPath, "none")
+        let joined = long.arguments(for: "true").joined(separator: " ")
+        XCTAssertTrue(joined.contains("ControlMaster=no"))
+        XCTAssertTrue(joined.contains("ControlPath=none"))
+        XCTAssertFalse(joined.contains("ControlPersist"))
     }
 
     func testRunnerStdinFileStdoutFileAndStatus() async throws {
