@@ -141,7 +141,6 @@ jobs:
   verify-install:
     name: install-mac.sh against the published release (macOS arm64)
     needs: [verify]
-    if: ${{ github.ref_type == 'tag' && github.event_name == 'push' }}
     runs-on: macos-26
     timeout-minutes: 15
     steps:
