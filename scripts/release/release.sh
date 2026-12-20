@@ -159,7 +159,16 @@ else
   grep -Eq "\"helper\": *\"$TAG\"" <<< "$helper_version" || die "the darwin helper reports '$helper_version', not $TAG"
   for h in sessiondrop-linux-amd64 sessiondrop-linux-arm64 sessiondrop-darwin-arm64; do
     [ -s "$APP/Contents/Resources/helpers/$h" ] || die "$h missing from the bundle"
-    cmp -s "$HELPERS/$h" "$APP/Contents/Resources/helpers/$h" || die "$h in the bundle differs from the one built"
+    if [ "$h" = sessiondrop-darwin-arm64 ]; then
+      # exportArchive signs nested code again (new special slots, so page 0 changes); the code must not change
+      unsigned="$(mktemp -d)"
+      cp "$HELPERS/$h" "$unsigned/built"; cp "$APP/Contents/Resources/helpers/$h" "$unsigned/bundled"
+      codesign --remove-signature "$unsigned/built"; codesign --remove-signature "$unsigned/bundled"
+      cmp -s "$unsigned/built" "$unsigned/bundled" || die "$h in the bundle differs from the one built (signature aside)"
+      rm -rf "$unsigned"
+    else
+      cmp -s "$HELPERS/$h" "$APP/Contents/Resources/helpers/$h" || die "$h in the bundle differs from the one built"
+    fi
     if command -v go >/dev/null; then
       guard="$(cd "$ROOT" && go run scripts/guardcheck.go "$APP/Contents/Resources/helpers/$h" 2>&1 || true)"
       case "$guard" in *"guard length 0") ;; *) die "deliver guard is not empty in $h: $guard" ;; esac
@@ -256,10 +265,11 @@ fi
 # 9. Standalone helpers and checksums (the release assets next to the DMG).
 step "SHA256SUMS (dmg + 3 helpers)"
 if [ "$DRY" = "1" ]; then
-  echo "+ cp $HELPERS/sessiondrop-* $OUT/ ; (cd $OUT && shasum -a 256 SessionDrop-$VERSION.dmg sessiondrop-linux-amd64 sessiondrop-linux-arm64 sessiondrop-darwin-arm64 > SHA256SUMS)"
+  echo "+ cp $APP/Contents/Resources/helpers/sessiondrop-* $OUT/ ; (cd $OUT && shasum -a 256 SessionDrop-$VERSION.dmg sessiondrop-linux-amd64 sessiondrop-linux-arm64 sessiondrop-darwin-arm64 > SHA256SUMS)"
 else
   for h in sessiondrop-linux-amd64 sessiondrop-linux-arm64 sessiondrop-darwin-arm64; do
-    cp "$HELPERS/$h" "$OUT/$h"
+    # the bundled copies, so the published darwin helper is byte for byte the one the app installs
+    cp "$APP/Contents/Resources/helpers/$h" "$OUT/$h"
   done
   (cd "$OUT" && shasum -a 256 "SessionDrop-$VERSION.dmg" sessiondrop-linux-amd64 sessiondrop-linux-arm64 sessiondrop-darwin-arm64 > SHA256SUMS && cat SHA256SUMS)
 fi
