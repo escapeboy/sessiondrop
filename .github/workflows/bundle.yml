@@ -1,0 +1,184 @@
+# Runs only on GitHub-hosted runners. CI holds no signing keys (docs/distribution.md).
+# Bundle SessionDrop.app on macOS, run it against the recorded fixture and keep screenshots (spec 3.7).
+# Docs consulted 2026-12-19 (labels and action versions as in helper.yml, checked then):
+#   Runner labels (macos-latest = arm64): https://docs.github.com/en/actions/reference/runners/github-hosted-runners
+#   GITHUB_TOKEN permissions; pushes made with it do not trigger workflows:
+#     https://docs.github.com/en/actions/security-for-github-actions/security-guides/automatic-token-authentication
+# No actions/upload-artifact: the account's artifact storage quota is exhausted, so the screenshots go to a
+# throwaway branch ci-screens/<run_id> (delete it after review).
+#   Path filters for push/pull_request: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore
+# macOS minutes are billed with a multiplier, hence the path filters (spec 10).
+name: bundle
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "mac/**"
+      - "scripts/bundle-app.sh"
+      - "scripts/release/**"
+      - "scripts/install-mac.sh"
+      - "scripts/ci/**"
+      - "scripts/guardcheck.go"
+      - ".github/workflows/bundle.yml"
+  pull_request:
+    paths:
+      - "mac/**"
+      - "scripts/bundle-app.sh"
+      - "scripts/release/**"
+      - "scripts/install-mac.sh"
+      - "scripts/ci/**"
+      - "scripts/guardcheck.go"
+      - ".github/workflows/bundle.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    permissions:
+      contents: write # push ci-screens/<run_id> (not available to fork PRs; the push step is skipped there)
+    name: bundle + screenshots (macOS arm64)
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false # built code and the app run must not see a write token in .git/config
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: helper/go.mod
+          cache: false
+      - run: swift --version
+      - name: XcodeGen
+        run: command -v xcodegen || brew install xcodegen
+      # Through the XcodeGen project (mac/project.yml), ad-hoc signed (CODE_SIGN_IDENTITY=-), Sparkle key placeholder so the
+      # updater stays off. Developer ID signing and notarization are not done in CI (no keys here): scripts/release/release.sh.
+      - name: Bundle (XcodeGen project, ad-hoc signed)
+        run: scripts/bundle-app.sh 0.0.0-ci dist
+      - name: Check bundle layout and bundled helper
+        run: |
+          set -euo pipefail
+          app=dist/SessionDrop.app
+          test -x "$app/Contents/MacOS/SessionDropApp"
+          for h in sessiondrop-linux-amd64 sessiondrop-linux-arm64 sessiondrop-darwin-arm64; do
+            test -s "$app/Contents/Resources/helpers/$h"
+          done
+          "$app/Contents/Resources/helpers/sessiondrop-darwin-arm64" version | tee /dev/stderr | grep -q '"helper": *"0.0.0-ci"'
+          test -d "$app/Contents/Frameworks/Sparkle.framework"
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$app/Contents/Info.plist")" = REPLACE_WITH_SESSIONDROP_ED_PUBLIC_KEY ]
+          codesign --verify --deep --strict --verbose=2 "$app"
+      - name: Check the shipped helpers have an empty deliver guard
+        run: |
+          set -euo pipefail
+          # scripts/guardcheck.go reads the length of deliver.GuardPrefix from the binary's data
+          # (a `strings | grep sessiondrop-e2e-` count cannot work: the literal stays in release builds too).
+          # Positive control: a development build must report the default length (16).
+          (cd helper && CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -o "$RUNNER_TEMP/sessiondrop-dev" ./cmd/sessiondrop)
+          go run scripts/guardcheck.go "$RUNNER_TEMP/sessiondrop-dev" | tee /dev/stderr | grep -q 'guard length 16$' ||
+            { echo "control failed: dev helper does not report guard length 16" >&2; exit 1; }
+          for h in sessiondrop-linux-amd64 sessiondrop-linux-arm64 sessiondrop-darwin-arm64; do
+            out=$(go run scripts/guardcheck.go "dist/SessionDrop.app/Contents/Resources/helpers/$h")
+            echo "$out"
+            case "$out" in *"guard length 0") ;; *) echo "guard not empty in $h" >&2; exit 1 ;; esac
+          done
+      - name: Test scripts/install-mac.sh against the local zip (success, failed verify, rollback)
+        run: |
+          set -euo pipefail
+          apps="$RUNNER_TEMP/apps"
+          export SESSIONDROP_APP_DIR="$apps" SESSIONDROP_NO_OPEN=1 SESSIONDROP_ALLOW_ADHOC=1 SESSIONDROP_FROM_DIR="$PWD/dist"
+          mkdir -p "$apps"
+          leftovers() { find "$apps" -maxdepth 1 -name '.SessionDrop.app.*' | grep . && return 1 || return 0; }
+
+          echo "== 1. clean install"
+          scripts/install-mac.sh
+          codesign --verify --deep --strict "$apps/SessionDrop.app"
+          touch "$apps/SessionDrop.app/Contents/OLD-MARKER"
+          leftovers
+
+          echo "== 2. tampered zip: verification fails, the old app must survive"
+          t="$RUNNER_TEMP/tampered"
+          mkdir -p "$t/x"
+          ditto -x -k dist/SessionDrop-0.0.0-ci-arm64.zip "$t/x"
+          printf 'x' >>"$t/x/SessionDrop.app/Contents/Resources/helpers/sessiondrop-linux-amd64"
+          ditto -c -k --keepParent "$t/x/SessionDrop.app" "$t/SessionDrop-0.0.0-ci-arm64.zip"
+          (cd "$t" && shasum -a 256 SessionDrop-0.0.0-ci-arm64.zip >SHA256SUMS)
+          if SESSIONDROP_FROM_DIR="$t" scripts/install-mac.sh; then
+            echo "install of a tampered app unexpectedly succeeded" >&2
+            exit 1
+          fi
+          test -e "$apps/SessionDrop.app/Contents/OLD-MARKER" || { echo "old app was lost" >&2; exit 1; }
+          leftovers || { echo "partial directories left behind" >&2; exit 1; }
+
+          echo "== 3. good zip over the existing app replaces it and leaves nothing behind"
+          scripts/install-mac.sh
+          test ! -e "$apps/SessionDrop.app/Contents/OLD-MARKER"
+          codesign --verify --deep --strict "$apps/SessionDrop.app"
+          leftovers || { echo "leftovers after success" >&2; exit 1; }
+
+          echo "== 4. SIGTERM while staging restores the old app"
+          touch "$apps/SessionDrop.app/Contents/OLD-MARKER"
+          scripts/install-mac.sh &
+          pid=$!
+          kill -TERM "$pid" || true
+          wait "$pid" || true
+          test -e "$apps/SessionDrop.app/Contents/OLD-MARKER" || test -e "$apps/SessionDrop.app/Contents/Info.plist" || { echo "no app after SIGTERM" >&2; exit 1; }
+          leftovers || { echo "partial directories left behind after SIGTERM" >&2; exit 1; }
+      # install-mac.sh downloads with curl and no login, so an old release can only be fetched from a public repository.
+      - name: Update from v0.1.1 with settings to this bundle keeps the settings (temp folder)
+        if: ${{ true }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apps=$(mktemp -d "$RUNNER_TEMP/sessiondrop-upd.XXXXXX")
+          trap 'rm -rf "$apps"' EXIT
+          SESSIONDROP_ALLOW_ADHOC=1 SESSIONDROP_REPO="$GITHUB_REPOSITORY" SESSIONDROP_APP_DIR="$apps" SESSIONDROP_FROM_DIR="$PWD/dist" bash scripts/ci/update-keeps-settings.sh v0.1.1
+      - name: Run the bundled app on the recorded stream and write screenshots
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          fixture=$(find mac/Fixtures/recorded -maxdepth 1 -name '*.jsonl' | sort | head -n 1)
+          test -n "$fixture" || { echo "no fixture under mac/Fixtures/recorded" >&2; exit 1; }
+          echo "fixture: $fixture"
+          mkdir -p docs/screens
+          h="$(mktemp -d "$RUNNER_TEMP/sessiondrop-home.XXXXXX")"; CFFIXED_USER_HOME="$h" HOME="$h" dist/SessionDrop.app/Contents/MacOS/SessionDropApp --replay "$fixture" --screenshot-states "$PWD/docs/screens"
+          ls -l docs/screens
+          test -n "$(find docs/screens -name '*.png' -print -quit)" || { echo "no screenshots written" >&2; exit 1; }
+      - name: Push screenshots to a throwaway branch
+        if: ${{ success() && github.event_name == 'push' }}
+        env:
+          GH_TOKEN: ${{ github.token }} # only this step gets the write token
+          BRANCH: ci-screens/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          keep=$(mktemp -d)
+          cp -R docs/screens/. "$keep/"
+          (cd "$keep" && find . -type f ! -name INDEX.txt | sort | while read -r f; do printf '%s\t%s bytes\n' "${f#./}" "$(wc -c <"$f" | tr -d ' ')"; done) >"$keep/INDEX.txt"
+          cat "$keep/INDEX.txt"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan "$BRANCH"
+          git rm -rf -q --ignore-unmatch .
+          mkdir -p docs/screens
+          cp -R "$keep/." docs/screens/
+          git add docs/screens
+          git commit -q -m "screenshots of $SHA (run ${GITHUB_RUN_ID})"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin "HEAD:refs/heads/$BRANCH"
+          # Keep only the newest 3 ci-screens/<run_id> branches (run ids grow); touches nothing else.
+          GH_REPO="$GITHUB_REPOSITORY" gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/ci-screens/" --jq '.[].ref' |
+            sed -n 's#^refs/heads/ci-screens/\([0-9][0-9]*\)$#\1#p' | sort -rn | tail -n +4 |
+            while read -r id; do
+              echo "pruning ci-screens/$id"
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/ci-screens/$id"
+            done
+          {
+            echo "### Screenshots"
+            echo "Branch: \`$BRANCH\` (path \`docs/screens/\`), commit of \`$SHA\`. Delete the branch after review."
+            echo
+            echo '```'
+            cat "$keep/INDEX.txt"
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"

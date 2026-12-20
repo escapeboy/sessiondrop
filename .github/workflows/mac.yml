@@ -1,0 +1,44 @@
+# Runs only on GitHub-hosted runners. CI holds no signing keys (docs/distribution.md).
+# SessionDropCore / sessiondropctl tests on Linux (container) and macOS arm64.
+# Labels and action versions: see the header of helper.yml (checked 2026-12-19).
+# macOS minutes are billed with a multiplier, so this runs only for changes under mac/ and on tags (spec §10).
+name: mac
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+    paths:
+      - "mac/**"
+      - ".github/workflows/mac.yml"
+  pull_request:
+    paths:
+      - "mac/**"
+      - ".github/workflows/mac.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  core-linux:
+    name: SessionDropCore tests (linux, swift 6.4.4)
+    runs-on: ubuntu-24.04
+    container: swift:6.4.4-noble
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift test
+        working-directory: mac
+      # The container runs as root; give the workspace back to the runner user, or a later job on the
+      # same runner could not clean it.
+      - name: Return workspace ownership
+        if: always()
+        run: chown -R "$(stat -c %u:%g "$GITHUB_WORKSPACE/..")" "$GITHUB_WORKSPACE" "$HOME" 2>/dev/null || true
+
+  core-macos:
+    name: SessionDropCore tests (macOS arm64)
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift --version
+      - run: swift test
+        working-directory: mac

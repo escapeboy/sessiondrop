@@ -1,0 +1,27 @@
+{
+  "pid": 511841,
+  "sessionId": "00000000-0000-4000-8000-000000000005",
+  "cwd": "/home/dev",
+  "startedAt": 1793718566567,
+  "procStart": "50668951",
+  "version": "2.1.317",
+  "peerProtocol": 1,
+  "peerFeatures": [
+    "notify_idle",
+    "reply_across_default_dirs",
+    "artifact_yield"
+  ],
+  "kind": "interactive",
+  "entrypoint": "cli",
+  "pidDomain": "linux:boot-redacted:pid:[4026531836]",
+  "asksForConvertedSkills": false,
+  "tmux": "api:@8.%8",
+  "messagingSocketPath": "/run/user/1000/cc-socks/511841.sock",
+  "name": "dev-07",
+  "nameSource": "derived",
+  "nameSince": 1793718566567,
+  "status": "busy",
+  "updatedAt": 1794764743819,
+  "statusUpdatedAt": 1794764743819,
+  "bridgeSessionId": "session_redacted"
+}

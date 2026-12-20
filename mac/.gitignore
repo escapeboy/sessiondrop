@@ -1,0 +1,6 @@
+.build/
+.swiftpm/
+core
+core.[0-9]*
+SessionDrop.xcodeproj/
+build/

@@ -1,0 +1,105 @@
+# XcodeGen spec for SessionDrop.app, modelled on utro-daemon/macos/project.yml.
+#
+#   scripts/release/build-helpers.sh <helper-version> mac/.build/helpers   # the 3 helpers + VERSION
+#   xcodegen generate --spec mac/project.yml --project mac/.build/xcode
+#   xcodebuild -project mac/.build/xcode/SessionDrop.xcodeproj -scheme SessionDrop -configuration Release build
+#
+# The generated project lives under mac/.build (ignored by git). scripts/release/release.sh and
+# scripts/bundle-app.sh run all of this; do not hand-edit the .xcodeproj.
+# The app code stays in the SwiftPM package (mac/Package.swift, library SessionDropAppKit); this target only holds
+# the entry point (Sources/SessionDropApp/main.swift), Info.plist, signing and the embedded helpers.
+name: SessionDrop
+options:
+  bundleIdPrefix: net.fleetq
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+
+packages:
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    from: "2.6.0"
+  SessionDropPackage:
+    path: .
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.0.0"
+    CURRENT_PROJECT_VERSION: "0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    ARCHS: arm64
+    ONLY_ACTIVE_ARCH: "NO"
+    DEVELOPMENT_TEAM: UQK5BS5U9A
+
+targets:
+  SessionDrop:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/SessionDropApp
+      # The helpers are built (and the macOS one signed) by scripts/release/build-helpers.sh before Xcode embeds
+      # them, so no Code Sign On Copy. Linux helpers are plain resources sealed by the bundle signature.
+      - path: .build/helpers/sessiondrop-linux-amd64
+        optional: true
+        buildPhase:
+          copyFiles:
+            destination: wrapper
+            subpath: Contents/Resources/helpers
+      - path: .build/helpers/sessiondrop-linux-arm64
+        optional: true
+        buildPhase:
+          copyFiles:
+            destination: wrapper
+            subpath: Contents/Resources/helpers
+      - path: .build/helpers/sessiondrop-darwin-arm64
+        optional: true
+        buildPhase:
+          copyFiles:
+            destination: wrapper
+            subpath: Contents/Resources/helpers
+      - path: .build/helpers/VERSION
+        optional: true
+        buildPhase:
+          copyFiles:
+            destination: wrapper
+            subpath: Contents/Resources/helpers
+    dependencies:
+      - package: SessionDropPackage
+        product: SessionDropAppKit
+      # Also listed here so Xcode embeds and re-signs Sparkle.framework in the app.
+      - package: Sparkle
+    settings:
+      base:
+        PRODUCT_NAME: SessionDrop
+        EXECUTABLE_NAME: SessionDropApp
+        PRODUCT_BUNDLE_IDENTIFIER: net.fleetq.sessiondrop
+        INFOPLIST_FILE: AppBundle/Info.plist
+        GENERATE_INFOPLIST_FILE: "NO"
+        CODE_SIGN_ENTITLEMENTS: SessionDrop.entitlements
+        ENABLE_APP_SANDBOX: "NO"
+        COMBINE_HIDPI_IMAGES: "YES"
+        # Sparkle EdDSA public key. release.sh passes the real one (mac/sparkle-public-key.txt); while this
+        # placeholder is in the bundle the updater stays off (Updater.swift).
+        SPARKLE_PUBLIC_ED_KEY: REPLACE_WITH_SESSIONDROP_ED_PUBLIC_KEY
+      configs:
+        Debug:
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: "-"
+          ENABLE_HARDENED_RUNTIME: "NO"
+        Release:
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: "Developer ID Application"
+          CODE_SIGN_ENTITLEMENTS: SessionDrop-Release.entitlements
+          ENABLE_HARDENED_RUNTIME: "YES"
+          OTHER_CODE_SIGN_FLAGS: "--timestamp"
+
+schemes:
+  SessionDrop:
+    build:
+      targets:
+        SessionDrop: all
+    run:
+      config: Debug
+    archive:
+      config: Release

@@ -1,0 +1,101 @@
+# Runs only on GitHub-hosted runners. CI holds no signing keys (docs/distribution.md).
+# Docs consulted 2026-12-19 (labels and action versions checked, not assumed):
+#   Runner labels (ubuntu-latest = x64, macos-latest = arm64 M1; macos-15-intel is the Intel one):
+#     https://docs.github.com/en/actions/reference/runners/github-hosted-runners
+#   actions/checkout    latest release v7.0.1 (2026-07-20): https://github.com/actions/checkout/releases
+#   actions/setup-go    latest release v7.1.0 (2026-11-17): https://github.com/actions/setup-go/releases
+#   actions/upload-artifact latest release v7.0.2 (2026-10-07): https://github.com/actions/upload-artifact/releases
+#   Filters: tag pushes are not filtered by `paths`: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore
+name: helper
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+    paths:
+      - "helper/**"
+      - ".github/workflows/helper.yml"
+  pull_request:
+    paths:
+      - "helper/**"
+      - ".github/workflows/helper.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: vet + test (linux)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: helper
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: helper/go.mod
+          cache: false # standard library only: no go.sum to key a cache on
+      - run: go vet ./...
+      - run: go test ./...
+
+  test-macos:
+    name: test (macOS arm64)
+    runs-on: macos-26
+    defaults:
+      run:
+        working-directory: helper
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: helper/go.mod
+          cache: false
+      - run: go test ./...
+
+  build:
+    name: build ${{ matrix.goos }}/${{ matrix.goarch }}
+    needs: [test]
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { goos: linux, goarch: amd64 }
+          - { goos: linux, goarch: arm64 }
+          - { goos: darwin, goarch: arm64 }
+    defaults:
+      run:
+        working-directory: helper
+    env:
+      CGO_ENABLED: "0"
+      GOOS: ${{ matrix.goos }}
+      GOARCH: ${{ matrix.goarch }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: helper/go.mod
+          cache: false
+      - name: Cross-build (development build, guard prefix kept)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: go build -trimpath -o /dev/null ./cmd/sessiondrop
+      - name: Release build (version set, empty guard prefix)
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p ../dist
+          out="../dist/sessiondrop-${GOOS}-${GOARCH}"
+          go build -trimpath -o "$out" \
+            -ldflags "-X github.com/escapeboy/sessiondrop/helper/internal/proto.HelperVersion=${TAG} -X github.com/escapeboy/sessiondrop/helper/internal/deliver.GuardPrefix=" \
+            ./cmd/sessiondrop
+          (cd ../dist && sha256sum "sessiondrop-${GOOS}-${GOARCH}" > "sessiondrop-${GOOS}-${GOARCH}.sha256")
+      - name: Upload release binary
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: sessiondrop-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/sessiondrop-${{ matrix.goos }}-${{ matrix.goarch }}*
+          if-no-files-found: error

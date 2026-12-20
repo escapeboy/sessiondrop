@@ -1,0 +1,26 @@
+{
+  "pid": 1656558,
+  "sessionId": "00000000-0000-4000-8000-000000000001",
+  "cwd": "/home/dev/src/sessiondrop",
+  "startedAt": 1797674219294,
+  "procStart": "743608",
+  "version": "2.1.319",
+  "peerProtocol": 1,
+  "peerFeatures": [
+    "notify_idle",
+    "reply_across_default_dirs",
+    "artifact_yield"
+  ],
+  "kind": "interactive",
+  "entrypoint": "cli",
+  "pidDomain": "linux:boot-redacted:pid:[4026531836]",
+  "asksForConvertedSkills": false,
+  "tmux": "sessiondrop:@3.%4",
+  "messagingSocketPath": "/run/user/1000/cc-socks/1656558.sock",
+  "name": "sessiondrop-31",
+  "nameSource": "derived",
+  "nameSince": 1797674219294,
+  "status": "busy",
+  "updatedAt": 1797683898687,
+  "statusUpdatedAt": 1797683898687
+}

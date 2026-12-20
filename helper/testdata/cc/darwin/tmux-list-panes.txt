@@ -1,0 +1,2 @@
+%1	/dev/ttys003	work	1	@1
+%2	/dev/ttys004	other	1	@2

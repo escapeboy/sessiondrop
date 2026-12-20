@@ -1,0 +1,1 @@
+  4100 ttys003  /Users/dev/.local/share/claude/versions/2.1.319

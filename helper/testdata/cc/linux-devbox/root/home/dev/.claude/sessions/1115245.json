@@ -1,0 +1,27 @@
+{
+  "pid": 1115245,
+  "sessionId": "00000000-0000-4000-8000-000000000002",
+  "cwd": "/home/dev/src/webshop",
+  "startedAt": 1797672357757,
+  "procStart": "557481",
+  "version": "2.1.319",
+  "peerProtocol": 1,
+  "peerFeatures": [
+    "notify_idle",
+    "reply_across_default_dirs",
+    "artifact_yield"
+  ],
+  "kind": "interactive",
+  "entrypoint": "cli",
+  "pidDomain": "linux:boot-redacted:pid:[4026531836]",
+  "asksForConvertedSkills": false,
+  "tmux": "webshop:@2.%3",
+  "messagingSocketPath": "/run/user/1000/cc-socks/1115245.sock",
+  "name": "webshop-cf",
+  "nameSource": "derived",
+  "nameSince": 1797672357757,
+  "status": "busy",
+  "updatedAt": 1797683379069,
+  "statusUpdatedAt": 1797683379069,
+  "bridgeSessionId": "session_redacted"
+}

@@ -1,0 +1,3 @@
+/Users/dev/.local/share/claude/versions/2.1.319 --dangerously-skip-permissions TERM=xterm-256color HOME=/Users/dev
+claude --output-format stream-json CLAUDE_CONFIG_DIR=/Users/dev/.claude-work HOME=/Users/dev
+/bin/zsh CLAUDE_CONFIG_DIR=/Users/dev/.claude-ignored

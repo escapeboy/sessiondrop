@@ -1,0 +1,190 @@
+# Runs only on GitHub-hosted runners. CI holds no signing keys (docs/distribution.md).
+# Release VERIFICATION, not a build. There are no signing keys in CI: the Developer ID signed, notarized and stapled
+# DMG is built on the owner's release Mac by scripts/release/release.sh and published by scripts/release/publish.sh
+# (a GitHub release v<version> with SessionDrop-<version>.dmg, SHA256SUMS and the 3 standalone helpers).
+# This workflow runs when that tag is pushed (or by hand for an existing tag) and checks the published assets as a
+# user gets them: checksums, signature and Team ID, notarization, app version, Sparkle key, helper version and guard.
+# Docs consulted 2026-12-20:
+#   on.push.tags / workflow_dispatch.inputs: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
+#   gh release download: https://cli.github.com/manual/gh_release_download
+#   codesign / spctl / stapler / hdiutil: man codesign, man spctl, `xcrun stapler --help`, man hdiutil
+# No actions/upload-artifact or download-artifact: the account's artifact storage quota is exhausted.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Existing release tag to verify, e.g. v0.2.0"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  # Tag push: the tag. Manual run: the input. Used through env everywhere, never interpolated into scripts.
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version }}
+  TEAM: UQK5BS5U9A
+
+jobs:
+  verify:
+    name: verify the published release (macOS arm64)
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: helper/go.mod
+          cache: false
+      - name: Download the release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "tag '$VERSION' is not vX.Y.Z" >&2; exit 1; }
+          rel=$(mktemp -d "$RUNNER_TEMP/release.XXXXXX")
+          echo "REL=$rel" >> "$GITHUB_ENV"
+          # publish.sh creates the release and uploads the assets afterwards: wait for them (up to 10 minutes)
+          for i in $(seq 1 40); do
+            if gh release download "$VERSION" --dir "$rel" --clobber \
+                 --pattern "SessionDrop-${VERSION#v}.dmg" --pattern SHA256SUMS \
+                 --pattern sessiondrop-linux-amd64 --pattern sessiondrop-linux-arm64 --pattern sessiondrop-darwin-arm64 2>/dev/null; then
+              break
+            fi
+            echo "assets of $VERSION not complete yet (try $i)"
+            sleep 15
+          done
+          ls -l "$rel"
+          for f in "SessionDrop-${VERSION#v}.dmg" SHA256SUMS sessiondrop-linux-amd64 sessiondrop-linux-arm64 sessiondrop-darwin-arm64; do
+            test -s "$rel/$f" || { echo "missing release asset $f" >&2; exit 1; }
+          done
+      - name: Checksums
+        run: |
+          set -euo pipefail
+          cd "$REL"
+          shasum -a 256 -c SHA256SUMS
+          # exactly the DMG and the 3 helpers are listed
+          [ "$(wc -l < SHA256SUMS | tr -d ' ')" = 4 ] || { echo "SHA256SUMS does not list exactly 4 files" >&2; cat SHA256SUMS >&2; exit 1; }
+      - name: DMG signature, Team ID, notarization
+        run: |
+          set -euo pipefail
+          dmg="$REL/SessionDrop-${VERSION#v}.dmg"
+          info=$(codesign -dv --verbose=4 "$dmg" 2>&1)
+          echo "$info"
+          grep -q "TeamIdentifier=$TEAM" <<<"$info" || { echo "DMG Team ID is not $TEAM" >&2; exit 1; }
+          xcrun stapler validate "$dmg"
+          spctl -a -t open --context context:primary-signature -vv "$dmg"
+      - name: The app inside the DMG
+        run: |
+          set -euo pipefail
+          dmg="$REL/SessionDrop-${VERSION#v}.dmg"
+          mnt=$(mktemp -d "$RUNNER_TEMP/mnt.XXXXXX")
+          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$dmg" >/dev/null
+          trap 'hdiutil detach "$mnt" -force >/dev/null 2>&1 || true' EXIT
+          app="$mnt/SessionDrop.app"
+          test -d "$app"
+          test -L "$mnt/Applications"
+          pb=/usr/libexec/PlistBuddy
+          get() { "$pb" -c "Print :$1" "$app/Contents/Info.plist"; }
+
+          codesign --verify --deep --strict --verbose=2 "$app"
+          info=$(codesign -dv --verbose=4 "$app/Contents/MacOS/SessionDropApp" 2>&1)
+          grep -q "TeamIdentifier=$TEAM" <<<"$info" || { echo "app Team ID is not $TEAM" >&2; exit 1; }
+          grep -Eq "flags=.*runtime" <<<"$info" || { echo "app has no hardened runtime" >&2; exit 1; }
+          grep -q "^Timestamp=" <<<"$info" || { echo "app has no secure timestamp" >&2; exit 1; }
+          [ "$(lipo -archs "$app/Contents/MacOS/SessionDropApp")" = arm64 ] || { echo "app is not arm64 only" >&2; exit 1; }
+          sp=$(codesign -dv "$app/Contents/Frameworks/Sparkle.framework" 2>&1)
+          grep -q "TeamIdentifier=$TEAM" <<<"$sp" || { echo "Sparkle.framework Team ID is not $TEAM" >&2; exit 1; }
+          spctl_out=$(spctl -a -t exec -vv "$app" 2>&1) || true
+          echo "$spctl_out"
+          grep -q "Notarized Developer ID" <<<"$spctl_out" || { echo "spctl does not report Notarized Developer ID" >&2; exit 1; }
+
+          [ "$(get CFBundleIdentifier)" = net.fleetq.sessiondrop ] || { echo "bundle id" >&2; exit 1; }
+          [ "$(get CFBundleShortVersionString)" = "${VERSION#v}" ] || { echo "CFBundleShortVersionString is $(get CFBundleShortVersionString), not ${VERSION#v}" >&2; exit 1; }
+          [[ "$(get CFBundleVersion)" =~ ^[0-9]+$ ]] || { echo "CFBundleVersion is not an integer" >&2; exit 1; }
+          [ "$(get LSUIElement)" = true ] || { echo "LSUIElement" >&2; exit 1; }
+          [ "$(get SUFeedURL)" = https://raw.githubusercontent.com/escapeboy/sessiondrop/main/appcast.xml ] || { echo "SUFeedURL" >&2; exit 1; }
+          pinned=$(tr -d '[:space:]' < mac/sparkle-public-key.txt)
+          [[ "$pinned" =~ ^[A-Za-z0-9+/]{43}=$ ]] || { echo "mac/sparkle-public-key.txt is not an EdDSA public key" >&2; exit 1; }
+          [ "$(get SUPublicEDKey)" = "$pinned" ] || { echo "SUPublicEDKey in the app differs from mac/sparkle-public-key.txt" >&2; exit 1; }
+
+          h="$app/Contents/Resources/helpers"
+          [ "$(cat "$h/VERSION")" = "$VERSION" ] || { echo "helpers/VERSION is $(cat "$h/VERSION"), not $VERSION" >&2; exit 1; }
+          "$h/sessiondrop-darwin-arm64" version | tee /dev/stderr | grep -Eq "\"helper\": *\"$VERSION\""
+          dinfo=$(codesign -dv --verbose=4 "$h/sessiondrop-darwin-arm64" 2>&1)
+          grep -q "TeamIdentifier=$TEAM" <<<"$dinfo" || { echo "darwin helper Team ID is not $TEAM" >&2; exit 1; }
+
+          # positive control: a development build keeps the default guard length (16)
+          (cd helper && CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -o "$RUNNER_TEMP/sessiondrop-dev" ./cmd/sessiondrop)
+          go run scripts/guardcheck.go "$RUNNER_TEMP/sessiondrop-dev" | tee /dev/stderr | grep -q 'guard length 16$' ||
+            { echo "control failed: dev helper does not report guard length 16" >&2; exit 1; }
+          for n in sessiondrop-linux-amd64 sessiondrop-linux-arm64 sessiondrop-darwin-arm64; do
+            cmp "$REL/$n" "$h/$n" || { echo "standalone $n differs from the one in the app" >&2; exit 1; }
+            for f in "$REL/$n" "$h/$n"; do
+              out=$(go run scripts/guardcheck.go "$f")
+              echo "$out"
+              case "$out" in *"guard length 0") ;; *) echo "guard not empty in $f" >&2; exit 1 ;; esac
+            done
+          done
+          echo "release $VERSION verified"
+      - name: Remove the downloads
+        if: always()
+        run: rm -rf "${REL:?}"
+
+  verify-install:
+    name: install-mac.sh against the published release (macOS arm64)
+    needs: [verify]
+    if: ${{ github.ref_type == 'tag' && github.event_name == 'push' }}
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false # built code must not see a write token in .git/config
+      # On the runner: install into a temp folder, never /Applications, and stop what we start.
+      - name: Install v0.1.1 with settings, update to this release, settings kept (temp folder)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SESSIONDROP_NO_OPEN: "1"
+        run: |
+          set -euo pipefail
+          chmod +x scripts/ci/update-keeps-settings.sh
+          apps=$(mktemp -d "${RUNNER_TEMP:-/tmp}/sessiondrop-apps.XXXXXX")
+          echo "APPS=$apps" >> "$GITHUB_ENV"
+          SESSIONDROP_REPO="$GITHUB_REPOSITORY" SESSIONDROP_APP_DIR="$apps" scripts/ci/update-keeps-settings.sh v0.1.1 "$VERSION"
+      - name: Check the updated app
+        run: |
+          set -euo pipefail
+          app="$APPS/SessionDrop.app"
+          test -d "$app"
+          left=$(find "$APPS" -mindepth 1 -maxdepth 1 ! -name SessionDrop.app | wc -l | tr -d ' ')
+          [ "$left" = 0 ] || { echo "leftover staging dirs in $APPS" >&2; ls -la "$APPS"; exit 1; }
+          codesign --verify --deep --strict --verbose=2 "$app"
+          "$app/Contents/Resources/helpers/sessiondrop-darwin-arm64" version | tee /dev/stderr | grep -q "\"helper\": *\"${VERSION}\""
+          # Start the app on the recorded stream with a throwaway home: no real settings, no ssh to real machines.
+          home=$(mktemp -d "${RUNNER_TEMP:-/tmp}/sessiondrop-home.XXXXXX")
+          fixture=$(find mac/Fixtures/recorded -name '*.jsonl' | sort | head -n 1)
+          CFFIXED_USER_HOME="$home" HOME="$home" "$app/Contents/MacOS/SessionDropApp" --replay "$fixture" &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; rm -rf "$home"' EXIT
+          sleep 5
+          kill -0 "$pid" || { echo "SessionDropApp exited right after start" >&2; exit 1; }
+          echo "SessionDropApp running, pid $pid"
+      - name: Second run is idempotent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SESSIONDROP_REPO: ${{ github.repository }}
+          SESSIONDROP_NO_OPEN: "1"
+        run: |
+          SESSIONDROP_APP_DIR="$APPS" scripts/install-mac.sh "$VERSION"
+          test -d "$APPS/SessionDrop.app"
+      - name: Remove the temp install
+        if: always()
+        run: rm -rf "${APPS:?}"

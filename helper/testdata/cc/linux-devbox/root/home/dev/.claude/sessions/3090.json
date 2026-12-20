@@ -1,0 +1,26 @@
+{
+  "pid": 3090,
+  "sessionId": "00000000-0000-4000-8000-000000000004",
+  "cwd": "/home/dev/api",
+  "startedAt": 1797666827140,
+  "procStart": "4655",
+  "version": "2.1.319",
+  "peerProtocol": 1,
+  "peerFeatures": [
+    "notify_idle",
+    "reply_across_default_dirs",
+    "artifact_yield"
+  ],
+  "kind": "interactive",
+  "entrypoint": "sdk-cli",
+  "pidDomain": "linux:boot-redacted:pid:[4026531836]",
+  "asksForConvertedSkills": false,
+  "messagingSocketPath": "/tmp/cc-socks/3090.sock",
+  "name": "api-8f",
+  "nameSource": "derived",
+  "nameSince": 1797666827140,
+  "bridgeSessionId": "session_redacted",
+  "updatedAt": 1797666835120,
+  "status": "idle",
+  "statusUpdatedAt": 1797666835120
+}

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Release (Developer ID, hardened runtime, not sandboxed). No exceptions are needed: no JIT, no
+     unsigned memory, no library validation override (Sparkle is signed by the same team on export),
+     no Apple Events. Add a key here only together with the code that needs it. -->
+<plist version="1.0">
+<dict>
+</dict>
+</plist>

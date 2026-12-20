@@ -1,0 +1,26 @@
+{
+  "pid": 972648,
+  "sessionId": "00000000-0000-4000-8000-000000000006",
+  "cwd": "/home/dev/src/webshop",
+  "startedAt": 1797684294125,
+  "procStart": "1751312",
+  "version": "2.1.319",
+  "peerProtocol": 1,
+  "peerFeatures": [
+    "notify_idle",
+    "reply_across_default_dirs",
+    "artifact_yield"
+  ],
+  "kind": "interactive",
+  "entrypoint": "sdk-py",
+  "pidDomain": "linux:boot-redacted:pid:[4026531836]",
+  "asksForConvertedSkills": null,
+  "tmux": "webshop:@2.%3",
+  "messagingSocketPath": "/run/user/1000/cc-socks/972648.sock",
+  "name": "webshop-70",
+  "nameSource": "derived",
+  "nameSince": 1797684294125,
+  "status": "busy",
+  "updatedAt": 1797684294178,
+  "statusUpdatedAt": 1797684294178
+}

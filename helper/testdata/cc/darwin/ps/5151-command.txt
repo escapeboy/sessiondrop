@@ -1,0 +1,1 @@
+claude --output-format stream-json --verbose --permission-mode default

@@ -1,0 +1,49 @@
+# Runs only on GitHub-hosted runners. CI holds no signing keys (docs/distribution.md).
+# SessionDrop.app (SessionDropAppKit, SessionDropApp): build + XCTest on macOS, and a dev smoke of --screenshot-states
+# with the recorded fixture. Versions and labels as in helper.yml (checked 2026-12-19).
+# macOS minutes are billed with a multiplier, so this runs only for changes under mac/ (spec §10).
+# The bundled screenshots and the release are part F (bundle.yml, release.yml).
+name: app
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "mac/**"
+      - ".github/workflows/app.yml"
+  pull_request:
+    paths:
+      - "mac/**"
+      - ".github/workflows/app.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  app-macos:
+    name: SessionDropApp build, XCTest, screenshot smoke (macOS arm64)
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift --version
+      - run: swift build
+        working-directory: mac
+      - run: swift test
+        working-directory: mac
+      - name: screenshot smoke (recorded fixture)
+        working-directory: mac
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots"
+          h="$(mktemp -d "$RUNNER_TEMP/sessiondrop-home.XXXXXX")"; CFFIXED_USER_HOME="$h" HOME="$h" .build/debug/SessionDropApp --replay Fixtures/recorded/example.jsonl --screenshot-states "$RUNNER_TEMP/shots"
+          ls "$RUNNER_TEMP/shots" | wc -l
+      - name: PNG list
+        if: always()
+        run: ls -l "$RUNNER_TEMP/shots" | head -100
+      # the repository's artifact storage quota can be exhausted (account setting, not a workflow bug)
+      - uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: app-screenshots
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: warn

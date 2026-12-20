@@ -1,0 +1,5 @@
+e2e-work/
+.sessiondrop/
+*.debug.log
+.cache/
+dist/

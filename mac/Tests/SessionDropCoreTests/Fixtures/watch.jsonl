@@ -1,0 +1,4 @@
+{"helper":"dev","machine":"devbox","time":"2026-12-19T13:42:48Z","type":"hello","v":1}
+{"sessions":[],"time":"2026-12-19T13:42:49Z","type":"sessions","v":1}
+{"items":[{"id":"20261219-134248-c0ce7ab2","session":"s_23cb82","sessionName":"sessiondrop","machine":"devbox","name":"sessiondrop-probe.txt","size":8,"sha256":"434728a410a78f56fc1b5899c3593436e61ab0c731e9072d95e96db290205e53","note":"a note","createdAt":"2026-12-19T13:42:48Z","acked":false}],"time":"2026-12-19T13:42:48Z","type":"outbox","v":1}
+{"time":"2026-12-19T13:43:03Z","type":"ping","v":1}
